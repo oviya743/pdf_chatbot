@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Folio — Read, question and be tested on any PDF</title>
+<meta name="description" content="Chat with a PDF, summarise it and take a scored quiz. Answers come only from the document.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230a0a0a'/%3E%3Ctext x='32' y='47' font-family='Georgia,serif' font-size='44' font-style='italic' text-anchor='middle' fill='white'%3EF%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0a0a0a;--paper:#fff;--g50:#fafafa;--g100:#f4f4f4;--g200:#e5e5e5;--g400:#a3a3a3;--g600:#525252;
+ --serif:'Instrument Serif',Georgia,serif;--mono:'JetBrains Mono',ui-monospace,monospace;--sans:'Inter',system-ui,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+html{color-scheme:light}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;border-radius:0;background:none;border:none}
+input,select,textarea{font:inherit;color:var(--ink);border-radius:0}
+.eyebrow{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--g600)}
+.hidden{display:none!important}
+
+/* layout */
+.app{display:grid;grid-template-columns:320px 1fr;max-width:1280px;margin:0 auto;min-height:100vh;padding:0 36px}
+#rail{border-right:1px solid var(--g200);padding:44px 28px 40px 0;position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto}
+#main{padding:44px 0 80px 40px;min-width:0}
+.brand{font-family:var(--serif);font-size:58px;line-height:.9;letter-spacing:-.03em;margin-bottom:10px}
+.brand em{font-style:italic}
+.tag{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--g600);padding-bottom:24px;border-bottom:1px solid var(--ink);margin-bottom:26px}
+.field{margin-bottom:24px}
+.field>.eyebrow{display:block;color:var(--ink);margin-bottom:9px}
+.keyrow{display:flex}
+.keyrow input{flex:1;min-width:0}
+input[type=password],input[type=text],input[type=number],select,textarea{border:1px solid var(--ink);background:#fff;padding:11px 13px;width:100%;font-size:14px}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.check{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--g600);margin-top:9px;cursor:pointer}
+.check input{accent-color:#000;width:auto}
+.hint{font-size:12px;color:var(--g600);margin-top:8px;line-height:1.5}
+.hint a{color:var(--ink)}
+.btn{font-family:var(--mono);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;padding:13px 24px;border:1px solid var(--ink);background:var(--ink);color:#fff;transition:all .15s}
+.btn:hover:not(:disabled){background:#fff;color:var(--ink)}
+.btn.ghost{background:#fff;color:var(--ink)}
+.btn.ghost:hover:not(:disabled){background:var(--ink);color:#fff}
+.btn.sm{padding:9px 14px;font-size:10.5px}
+.btn:disabled{opacity:.3;cursor:not-allowed}
+.chip{border:1px solid var(--g200);padding:8px 14px;font-size:12.5px;background:#fff;transition:all .15s}
+.chip:hover{border-color:var(--ink);background:var(--g100)}
+.drop{border:1px dashed var(--ink);background:var(--g50);padding:26px 16px;text-align:center;font-size:13.5px;color:var(--g600);cursor:pointer;transition:background .15s}
+.drop:hover,.drop.over{background:var(--g100)}
+.drop u{color:var(--ink)}
+.doc-card{border:1px solid var(--ink);padding:18px 18px 14px;margin-top:14px}
+.doc-card.empty{border-color:var(--g200);color:var(--g600)}
+.doc-name{font-family:var(--serif);font-size:24px;line-height:1.15;margin:8px 0 14px;word-break:break-word}
+.doc-stats{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--g200);padding-top:12px}
+.doc-stats b{display:block;font-family:var(--serif);font-size:26px;font-weight:400}
+.doc-stats span,.doc-meta{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--g600)}
+.doc-meta{margin-top:12px}
+.rail-note{font-size:12px;line-height:1.65;color:var(--g600);border-top:1px solid var(--g200);padding-top:14px}
+
+/* tabs */
+.tabs{display:flex;border-bottom:1px solid var(--g200);margin-bottom:30px}
+.tab{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--g400);padding:12px 22px 12px 0;margin-right:12px;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.page-title{font-family:var(--serif);font-weight:400;font-size:42px;line-height:1.05;letter-spacing:-.02em;margin-bottom:6px}
+.page-sub{color:var(--g600);font-size:14px;margin-bottom:26px;max-width:560px;line-height:1.6}
+.note{border:1px solid var(--ink);padding:14px 18px;font-size:14px;margin-top:14px}
+.empty-state{border:1px dashed var(--g400);padding:54px 32px;text-align:center;color:var(--g600);font-family:var(--serif);font-size:24px}
+.row{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;margin-bottom:18px}
+.col{flex:1;min-width:200px}
+.lbl{display:block;font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:500;margin-bottom:9px}
+
+/* segmented */
+.seg{display:flex}
+.seg button{flex:1;border:1px solid var(--ink);margin-right:-1px;padding:11px 16px;font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;background:#fff;transition:background .15s}
+.seg button:hover{background:var(--g100)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.rng{display:flex;align-items:center;gap:16px;border:1px solid var(--ink);padding:9px 14px}
+.rng input{flex:1;accent-color:#000;padding:0;border:none}
+.rng b{font-family:var(--serif);font-weight:400;font-size:26px;min-width:34px;text-align:right}
+
+/* chat */
+#chat{border:1px solid var(--g200);height:440px;overflow-y:auto;padding:22px;display:flex;flex-direction:column;gap:16px;background:#fff}
+.ph{margin:auto;text-align:center;color:var(--g600);font-family:var(--serif);font-size:24px;line-height:1.3;max-width:340px}
+.msg{max-width:82%;padding:13px 17px;font-size:14.5px;line-height:1.65;border:1px solid var(--g200);animation:in .25s ease}
+.msg.user{align-self:flex-end;background:var(--ink);color:#fff;border-color:var(--ink)}
+.msg.bot{align-self:flex-start;border-color:var(--ink)}
+.msg p+p,.msg ul+p,.msg p+ul{margin-top:9px}
+.msg ul{padding-left:20px}
+.msg .src{margin-top:12px;padding-top:10px;border-top:1px solid var(--g200);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pg{font-family:var(--mono);font-size:10px;letter-spacing:.08em;border:1px solid var(--g400);padding:2px 7px;color:var(--g600);white-space:nowrap}
+.dots i{display:inline-block;width:6px;height:6px;background:var(--ink);margin-right:5px;animation:blink 1s infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes blink{0%,80%,100%{opacity:.15}40%{opacity:1}}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.askrow{display:flex;margin-top:14px}
+.askrow input{flex:1;border-right:none}
+.sugs{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+
+/* loading */
+.loading{border:1px solid var(--g200);padding:34px;text-align:center}
+.loading .bar{height:3px;background:var(--g200);margin:16px auto 0;max-width:340px}
+.loading .bar i{display:block;height:100%;background:var(--ink);transition:width .4s}
+
+/* summary */
+.sum-title{font-family:var(--serif);font-weight:400;font-size:46px;line-height:1.05;letter-spacing:-.02em;margin:12px 0 18px}
+.sum-overview{font-family:var(--serif);font-size:22px;line-height:1.5;border-left:3px solid var(--ink);padding-left:22px;margin-bottom:36px}
+.sec-head{display:flex;gap:14px;align-items:baseline;font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;border-top:1px solid var(--ink);padding-top:14px;margin:38px 0 8px}
+.sec-head span{color:var(--g400)}
+ol.kp{list-style:none;counter-reset:k}
+ol.kp li{counter-increment:k;display:flex;gap:18px;align-items:baseline;padding:14px 0;border-bottom:1px solid var(--g200);font-size:15.5px;line-height:1.6}
+ol.kp li::before{content:counter(k,decimal-leading-zero);font-family:var(--mono);font-size:11px;color:var(--g400);flex:none;width:22px}
+ol.kp li span:first-child{flex:1}
+details{border-bottom:1px solid var(--g200)}
+summary{list-style:none;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+details.sec summary{display:flex;align-items:baseline;gap:18px;padding:16px 0}
+details.sec summary b{font-family:var(--mono);font-size:11px;font-weight:400;color:var(--g400);width:22px}
+details.sec summary .t{flex:1;font-family:var(--serif);font-size:23px;line-height:1.2}
+details.sec summary::after{content:'+';font-family:var(--mono);font-size:18px;margin-left:8px}
+details.sec[open] summary::after{content:'−'}
+details.sec p{margin:0 0 20px 40px;color:#262626;font-size:15px;line-height:1.7;max-width:720px}
+.terms{display:grid;grid-template-columns:repeat(2,1fr);gap:0 36px}
+.term{padding:14px 0;border-bottom:1px solid var(--g200)}
+.term b{display:block;font-family:var(--serif);font-weight:400;font-size:20px;margin-bottom:3px}
+.term span{font-size:13.5px;color:var(--g600);line-height:1.6}
+.foot{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--g600);margin-top:30px}
+.actions{display:flex;gap:10px;margin-top:34px}
+
+/* quiz */
+.qmeta{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--g600);margin-bottom:12px}
+.dotsbar{display:flex;gap:6px;margin-bottom:28px}
+.dot{flex:1;height:3px;background:var(--g200)}.dot.on{background:var(--g400)}.dot.cur{background:var(--ink)}
+.qtext{font-family:var(--serif);font-size:34px;line-height:1.2;letter-spacing:-.01em;margin-bottom:26px;max-width:820px}
+.qnum{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:var(--g400);margin-bottom:12px}
+#opts{display:flex;flex-direction:column;gap:10px;margin-bottom:26px}
+.opt{display:flex;gap:16px;align-items:baseline;text-align:left;border:1px solid var(--g200);padding:16px 20px;background:#fff;font-size:15.5px;line-height:1.5;transition:all .15s;width:100%}
+.opt i{font-style:normal;font-family:var(--mono);font-size:11px;color:var(--g400);flex:none}
+.opt:hover{border-color:var(--ink);background:var(--g50)}
+.opt.sel{background:var(--ink);border-color:var(--ink);color:#fff}
+.opt.sel i{color:#bbb}
+.navrow{display:flex;gap:10px;justify-content:space-between}
+.kbd{font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--g400);text-transform:uppercase;margin-top:18px}
+.result{display:flex;justify-content:space-between;align-items:flex-end;border-top:1px solid var(--ink);padding-top:22px}
+.r-score{font-family:var(--serif);font-size:128px;line-height:.95;letter-spacing:-.04em}
+.r-score span{font-size:36px;color:var(--g400);letter-spacing:0;margin-left:12px}
+.r-right{text-align:right}
+.r-pct{font-family:var(--serif);font-style:italic;font-size:64px;line-height:1}
+.r-verdict{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;margin-top:8px}
+.r-bar{height:6px;background:var(--g200);margin:22px 0 18px}.r-bar i{display:block;height:100%;background:var(--ink)}
+.r-stats{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--g200);margin-bottom:22px}
+.r-stats div{padding:16px 20px;border-right:1px solid var(--g200)}.r-stats div:last-child{border-right:none}
+.r-stats b{display:block;font-family:var(--serif);font-weight:400;font-size:34px}
+.r-stats span{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--g600)}
+details.rv summary{display:flex;gap:16px;align-items:baseline;padding:14px 0;font-size:15px}
+details.rv summary b{font-family:var(--mono);font-weight:400;font-size:11px;color:var(--g400)}
+details.rv summary span{flex:1}
+details.rv summary em{font-style:normal;font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:3px 9px;border:1px solid var(--ink)}
+details.rv.ok summary em{background:var(--ink);color:#fff}
+.ro{display:flex;gap:12px;padding:9px 14px;margin:0 0 6px 30px;border:1px solid var(--g200);font-size:14px}
+.ro i{font-style:normal;width:14px;font-family:var(--mono)}
+.ro.right{border-color:var(--ink);background:var(--g100);font-weight:500}
+.ro.mine:not(.right){text-decoration:line-through;color:var(--g600)}
+.why{margin:10px 0 18px 30px;font-size:13.5px;color:var(--g600);line-height:1.6}
+table.hist{width:100%;border-collapse:collapse}
+table.hist th{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;text-align:left;color:var(--g600);padding:8px 0;border-bottom:1px solid var(--ink);font-weight:400}
+table.hist td{padding:10px 0;border-bottom:1px solid var(--g200);font-family:var(--mono);font-size:12px}
+.hb{height:4px;background:var(--g200);min-width:120px}.hb i{display:block;height:100%;background:var(--ink)}
+
+@media(max-width:900px){
+ .app{grid-template-columns:1fr;padding:0 20px}
+ #rail{position:static;height:auto;border-right:none;border-bottom:1px solid var(--g200);padding:28px 0}
+ #main{padding:28px 0 60px}
+ .terms{grid-template-columns:1fr}.r-score{font-size:84px}.qtext{font-size:27px}.sum-title{font-size:36px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ───────────── rail ───────────── -->
+  <aside id="rail">
+    <div class="brand">Folio<em>.</em></div>
+    <div class="tag">Read · Question · Be tested</div>
+
+    <div class="field">
+      <label class="eyebrow" for="key">Groq API key</label>
+      <div class="keyrow">
+        <input id="key" type="password" placeholder="gsk_…" autocomplete="off" spellcheck="false">
+        <button class="btn sm" id="keyBtn" type="button">Save</button>
+      </div>
+      <label class="check"><input type="checkbox" id="remember"> Remember on this device</label>
+      <div class="hint" id="keyStatus">Your key stays in this browser and is sent only to Groq. Get one free at <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com</a>.</div>
+    </div>
+
+    <div class="field">
+      <span class="eyebrow" style="color:var(--ink);display:block;margin-bottom:9px">Document</span>
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a PDF">Drop a PDF here or <u>browse</u></div>
+      <input type="file" id="file" accept="application/pdf" hidden>
+      <div id="docCard"></div>
+    </div>
+
+    <div class="field">
+      <label class="eyebrow" for="model" style="color:var(--ink);display:block;margin-bottom:9px">Model</label>
+      <select id="model"></select>
+    </div>
+
+    <p class="rail-note">Your PDF is read inside your browser. Only the passages relevant to a request are sent to Groq. Every answer, summary and question is built solely from the document; if something isn’t in it, Folio says so instead of guessing.</p>
+  </aside>
+
+  <!-- ───────────── main ───────────── -->
+  <main id="main">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="ask" aria-selected="true">01 · Ask</button>
+      <button class="tab" role="tab" data-tab="summary" aria-selected="false">02 · Summary</button>
+      <button class="tab" role="tab" data-tab="quiz" aria-selected="false">03 · Quiz</button>
+    </div>
+
+    <!-- Ask -->
+    <section id="panel-ask">
+      <h2 class="page-title">Ask the document.</h2>
+      <p class="page-sub">Questions are answered strictly from the pages. Each answer shows which pages it came from.</p>
+      <div id="chat"><div class="ph" id="chatPh">Load a PDF, then ask it anything.</div></div>
+      <form class="askrow" id="askForm">
+        <input type="text" id="askInput" placeholder="Type a question and press Enter" autocomplete="off">
+        <button class="btn" type="submit" id="askBtn">Send →</button>
+      </form>
+      <div class="sugs">
+        <button class="chip" type="button" data-q="What is this document about?">What is this document about?</button>
+        <button class="chip" type="button" data-q="List the key findings.">List the key findings</button>
+        <button class="chip" type="button" data-q="Define the main terms used.">Define the main terms</button>
+        <button class="btn ghost sm" type="button" id="clearChat">Clear</button>
+      </div>
+    </section>
+
+    <!-- Summary -->
+    <section id="panel-summary" class="hidden">
+      <h2 class="page-title">A considered summary.</h2>
+      <p class="page-sub">An overview, key points, section-by-section notes and key terms, all drawn from the text.</p>
+      <div class="row">
+        <div class="col" style="flex:2"><span class="lbl">Length</span>
+          <div class="seg" id="lenSeg">
+            <button type="button" data-v="Brief" aria-pressed="false">Brief</button>
+            <button type="button" data-v="Standard" aria-pressed="true">Standard</button>
+            <button type="button" data-v="Detailed" aria-pressed="false">Detailed</button>
+          </div></div>
+        <div class="col" style="flex:3"><label class="lbl" for="focus">Focus (optional)</label>
+          <input type="text" id="focus" placeholder="e.g. methods and results"></div>
+      </div>
+      <button class="btn" id="sumBtn" type="button">Compose summary →</button>
+      <div id="sumOut" style="margin-top:30px"><div class="empty-state">Choose a length, then compose.</div></div>
+    </section>
+
+    <!-- Quiz -->
+    <section id="panel-quiz" class="hidden">
+      <div id="q-setup">
+        <h2 class="page-title">Test yourself.</h2>
+        <p class="page-sub">Questions are written from the document, one at a time, with a score and explanations at the end.</p>
+        <div class="row">
+          <div class="col" style="flex:2"><span class="lbl">Questions</span>
+            <div class="rng"><input type="range" id="nq" min="3" max="20" value="8"><b id="nqv">8</b></div></div>
+          <div class="col" style="flex:3"><span class="lbl">Difficulty</span>
+            <div class="seg" id="diffSeg">
+              <button type="button" data-v="Easy" aria-pressed="false">Easy</button>
+              <button type="button" data-v="Medium" aria-pressed="true">Medium</button>
+              <button type="button" data-v="Hard" aria-pressed="false">Hard</button>
+            </div></div>
+        </div>
+        <div style="margin-bottom:18px"><label class="lbl" for="topic">Topic (optional)</label>
+          <input type="text" id="topic" placeholder="Limit the quiz to a topic from the document"></div>
+        <button class="btn" id="genBtn" type="button">Generate quiz →</button>
+        <div id="genMsg"></div>
+      </div>
+
+      <div id="q-take" class="hidden">
+        <div id="qprog"></div>
+        <div id="qtext"></div>
+        <div id="opts"></div>
+        <div class="navrow">
+          <button class="btn ghost" id="prevBtn" type="button">←  Previous</button>
+          <button class="btn" id="nextBtn" type="button">Next  →</button>
+        </div>
+        <div class="kbd">Keys · 1–4 choose · ← → navigate</div>
+      </div>
+
+      <div id="q-result" class="hidden">
+        <div id="scoreOut"></div>
+        <div class="actions">
+          <button class="btn ghost" id="retakeBtn" type="button">Retake this quiz</button>
+          <button class="btn" id="newBtn" type="button">New quiz →</button>
+        </div>
+        <div id="reviewOut"></div>
+        <div id="histOut"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+/* ═══════════════════════════ utilities ═══════════════════════════ */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const NOT_FOUND = "I couldn't find this in the document.";
+const API = "https://api.groq.com/openai/v1";
+const FALLBACK_MODELS = ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant", "openai/gpt-oss-20b"];
+const note = m => `<div class="note">${m}</div>`;
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function spread(items, n) {
+  if (items.length <= n) return items.slice();
+  const step = items.length / n;
+  return Array.from({length: n}, (_, i) => items[Math.floor(i * step)]);
+}
+
+/* ═══════════════════════════ API key + models ═══════════════════════════ */
+const getKey = () => sessionStorage.getItem("folio_key") || localStorage.getItem("folio_key") || "";
+const getModel = () => $("#model").value || FALLBACK_MODELS[0];
+
+function setModels(ids) {
+  const cur = $("#model").value;
+  $("#model").innerHTML = ids.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
+  if (ids.includes(cur)) $("#model").value = cur;
+}
+
+async function loadModels() {
+  const key = getKey();
+  if (!key) { setModels(FALLBACK_MODELS); return; }
+  try {
+    const r = await fetch(`${API}/models`, {headers: {Authorization: `Bearer ${key}`}});
+    if (!r.ok) throw new Error(r.status);
+    const ids = (await r.json()).data.map(m => m.id)
+      .filter(i => !/whisper|tts|guard|orpheus|playai|embed|safeguard/i.test(i));
+    const pref = FALLBACK_MODELS.filter(p => ids.includes(p));
+    setModels(pref.concat(ids.filter(i => !pref.includes(i))).length ? pref.concat(ids.filter(i => !pref.includes(i))) : FALLBACK_MODELS);
+    $("#keyStatus").textContent = "Key accepted. Models loaded from your Groq account.";
+  } catch (e) {
+    setModels(FALLBACK_MODELS);
+    $("#keyStatus").textContent = "Could not verify the key. Check it is correct, then save again.";
+  }
+}
+
+function saveKey() {
+  const k = $("#key").value.trim();
+  if (!k) return;
+  sessionStorage.setItem("folio_key", k);
+  if ($("#remember").checked) localStorage.setItem("folio_key", k); else localStorage.removeItem("folio_key");
+  $("#key").value = "";
+  $("#key").placeholder = "Key saved · " + "•".repeat(8) + k.slice(-4);
+  $("#keyStatus").textContent = "Checking key…";
+  loadModels();
+}
+
+/* ═══════════════════════════ LLM ═══════════════════════════ */
+async function llm(messages, {model = getModel(), temperature = 0, json = false, maxTokens = 1600} = {}) {
+  const key = getKey();
+  if (!key) throw new Error("Add your Groq API key in the left panel first.");
+  const reasoning = /gpt-oss/.test(model);
+  const body = {model, messages, temperature, max_tokens: maxTokens * (reasoning ? 2 : 1)};
+  if (json) body.response_format = {type: "json_object"};
+  if (reasoning) body.reasoning_effort = "low";
+  let lastErr;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    let r;
+    try {
+      r = await fetch(`${API}/chat/completions`, {
+        method: "POST", headers: {"Content-Type": "application/json", Authorization: `Bearer ${key}`},
+        body: JSON.stringify(body)});
+    } catch (e) {
+      lastErr = new Error("Network error: " + (e.message || e));
+      if (attempt === 4) throw lastErr;
+      await sleep(3000); continue;
+    }
+    if (r.ok) {
+      const out = (await r.json()).choices?.[0]?.message?.content || "";
+      return out.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+    }
+    const txt = await r.text();
+    let msg = txt; try { msg = JSON.parse(txt).error.message; } catch (_) {}
+    lastErr = new Error(`Groq ${r.status}: ${msg}`);
+    if (![429, 500, 502, 503].includes(r.status) || attempt === 4) throw lastErr;
+    const ra = parseFloat(r.headers.get("retry-after"));
+    await sleep(Math.min(isNaN(ra) ? 10 * (attempt + 1) : ra + 1, 40) * 1000);
+  }
+  throw lastErr;
+}
+
+function parseJson(raw) {
+  raw = (raw || "").replace(/<think>[\s\S]*?<\/think>/g, "").replace(/^```(?:json)?|```$/gm, "").trim();
+  const s = raw.indexOf("{"), e = raw.lastIndexOf("}");
+  if (s < 0 || e < 0) throw new Error("The model did not return structured output.");
+  return JSON.parse(raw.slice(s, e + 1));
+}
+
+async function llmJson(messages, opts = {}) {
+  let last;
+  for (const json of [true, false]) {
+    try { return parseJson(await llm(messages, {...opts, json})); } catch (e) { last = e; }
+  }
+  throw last;
+}
+
+/* ═══════════════════════════ document store + retrieval ═══════════════════════════ */
+const STOP = new Set(`a an and are as at be but by do does for from has have how i if in into is it its of on or our so than that the their them then there these they this to was we were what when where which who whom why will with would you your can could should about tell me please explain give`.split(" "));
+const tok = s => (s.toLowerCase().match(/[a-z0-9]+/g) || []).filter(w => !STOP.has(w) && w.length > 1);
+
+class BM25 {
+  constructor(docs) {
+    this.N = docs.length;
+    this.tf = docs.map(d => { const m = new Map(); d.forEach(w => m.set(w, (m.get(w) || 0) + 1)); return m; });
+    this.len = docs.map(d => d.length);
+    this.avg = (this.len.reduce((a, b) => a + b, 0) / Math.max(this.N, 1)) || 1;
+    this.df = new Map();
+    this.tf.forEach(m => m.forEach((_, w) => this.df.set(w, (this.df.get(w) || 0) + 1)));
+  }
+  scores(q) {
+    const k1 = 1.5, b = 0.75;
+    return this.tf.map((m, i) => {
+      let s = 0;
+      for (const w of q) {
+        const f = m.get(w); if (!f) continue;
+        const df = this.df.get(w), idf = Math.log(1 + (this.N - df + 0.5) / (df + 0.5));
+        s += idf * f * (k1 + 1) / (f + k1 * (1 - b + b * this.len[i] / this.avg));
+      }
+      return s;
+    });
+  }
+}
+
+const DOC = {name: null, nPages: 0, pages: [], chunks: [], bm25: null};
+
+function chunkText(text, size = 1000, overlap = 150) {
+  const out = []; let i = 0;
+  while (i < text.length) {
+    let j = Math.min(text.length, i + size);
+    if (j < text.length) { const k = text.lastIndexOf(". ", j); if (k > i + size / 2) j = k + 1; }
+    out.push(text.slice(i, j).trim());
+    if (j >= text.length) break;
+    i = Math.max(j - overlap, i + 1);
+  }
+  return out.filter(c => c.length > 40);
+}
+
+function indexPages(pages, name, nPages) {
+  DOC.name = name; DOC.pages = pages; DOC.nPages = nPages;
+  DOC.chunks = pages.flatMap(p => chunkText(p.text).map(t => ({page: p.n, text: t})));
+  DOC.bm25 = new BM25(DOC.chunks.map(c => { const t = tok(c.text); return t.length ? t : ["_"]; }));
+}
+
+function retrieve(query, k = 6) {
+  const q = tok(query);
+  if (!q.length || !DOC.chunks.length) return [];
+  const sc = DOC.bm25.scores(q);
+  return sc.map((s, i) => [s, i]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, k)
+    .map(x => x[1]).sort((a, b) => a - b).map(i => DOC.chunks[i]);
+}
+
+const fmtCtx = ch => ch.map(c => `[Page ${c.page}]\n${c.text}`).join("\n\n");
+const validPage = p => { p = parseInt(p, 10); return DOC.pages.some(x => x.n === p) ? p : null; };
+const pgChip = p => validPage(p) ? `<span class="pg">p. ${validPage(p)}</span>` : "";
+
+function renderDocCard() {
+  if (!DOC.chunks.length) {
+    $("#docCard").innerHTML = `<div class="doc-card empty"><div class="eyebrow">No document</div><div class="doc-name">Nothing loaded yet</div><div class="doc-meta">Upload a PDF to begin</div></div>`;
+    return;
+  }
+  const words = DOC.pages.reduce((a, p) => a + p.text.split(/\s+/).length, 0);
+  $("#docCard").innerHTML = `<div class="doc-card"><div class="eyebrow">Loaded document</div>
+    <div class="doc-name">${esc(DOC.name)}</div>
+    <div class="doc-stats"><div><b>${DOC.nPages}</b><span>Pages</span></div><div><b>${words.toLocaleString()}</b><span>Words</span></div>
+    <div><b>${Math.max(1, Math.round(words / 230))}</b><span>Min read</span></div></div>
+    <div class="doc-meta">${DOC.chunks.length} passages indexed</div></div>`;
+}
+
+async function loadPdf(file) {
+  if (!file) return;
+  if (!window.pdfjsLib) { $("#docCard").innerHTML = note("The PDF reader could not load. Check your internet connection and refresh."); return; }
+  $("#docCard").innerHTML = `<div class="doc-card empty"><div class="eyebrow">Reading</div><div class="doc-name">${esc(file.name)}</div><div class="doc-meta">Extracting text…</div></div>`;
+  try {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    const pdf = await pdfjsLib.getDocument({data: await file.arrayBuffer()}).promise;
+    const pages = [];
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const tc = await (await pdf.getPage(n)).getTextContent();
+      const text = tc.items.map(i => i.str).join(" ").replace(/\s+/g, " ").trim();
+      if (text) pages.push({n, text});
+    }
+    if (!pages.length) { DOC.chunks = []; $("#docCard").innerHTML = note("This PDF has no extractable text (it may be a scanned image). OCR it first, then upload."); return; }
+    indexPages(pages, file.name, pdf.numPages);
+    renderDocCard(); resetAll();
+  } catch (e) {
+    DOC.chunks = [];
+    $("#docCard").innerHTML = note("Could not read this PDF: " + esc(e.message || e));
+  }
+}
+
+function resetAll() {
+  chatHist.length = 0; renderChat();
+  $("#sumOut").innerHTML = `<div class="empty-state">Choose a length, then compose.</div>`;
+  Q = null; showPhase("setup"); $("#genMsg").innerHTML = "";
+}
+
+/* ═══════════════════════════ ASK ═══════════════════════════ */
+const QA_SYSTEM = `You answer questions about a single PDF using ONLY the excerpts provided.
+Rules:
+1. Use nothing but the excerpts. No outside knowledge, no guessing, no filling gaps.
+2. If the excerpts do not contain the answer, reply exactly: ${NOT_FOUND}
+3. If they only partly answer, give what is supported and state plainly what is missing.
+4. Cite the page after each claim, like (p. 4). Only cite pages that appear in the excerpts.
+5. Be concise and precise. Preserve numbers, names and terms exactly as written.`;
+const SUMMARY_RE = /\b(summar|overview|gist|tl;?dr|about (this|the) (pdf|document|paper|file|book)|main (idea|point|topic|theme)s?|what is this (pdf|document|paper|file))/i;
+const chatHist = [];
+
+async function answer(q) {
+  if (!DOC.chunks.length) return {content: "Upload a PDF first.", sources: []};
+  let ctx;
+  if (SUMMARY_RE.test(q)) ctx = spread(DOC.chunks, 8);
+  else {
+    const lastUser = [...chatHist].reverse().find(m => m.role === "user")?.content || "";
+    const query = (q.split(/\s+/).length >= 6 || !lastUser) ? q : `${lastUser} ${q}`;
+    ctx = retrieve(query);
+    if (!ctx.length) return {content: NOT_FOUND, sources: []};
+  }
+  const msgs = [{role: "system", content: QA_SYSTEM}, ...chatHist.slice(-6).map(m => ({role: m.role, content: m.content})),
+    {role: "user", content: `EXCERPTS:\n${fmtCtx(ctx)}\n\nQUESTION: ${q}`}];
+  const text = (await llm(msgs, {maxTokens: 900})).trim();
+  if (text.includes(NOT_FOUND)) return {content: text, sources: []};
+  const allowed = new Set(ctx.map(c => c.page));
+  const cited = [...new Set([...text.matchAll(/\bpp?\.\s*(\d+)/g)].map(m => +m[1]))].filter(p => allowed.has(p)).sort((a, b) => a - b);
+  return {content: text, sources: cited};
+}
+
+function md(t) {
+  const lines = esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*(?!\s)([^*\n]+?)\*(?!\*)/g, "$1<i>$2</i>").split("\n");
+  let out = "", list = false;
+  for (const l of lines) {
+    const m = l.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)/);
+    if (m) { if (!list) { out += "<ul>"; list = true; } out += `<li>${m[1]}</li>`; }
+    else { if (list) { out += "</ul>"; list = false; } if (l.trim()) out += `<p>${l}</p>`; }
+  }
+  return out + (list ? "</ul>" : "");
+}
+
+function renderChat(typing = false) {
+  const el = $("#chat");
+  if (!chatHist.length && !typing) {
+    el.innerHTML = `<div class="ph">${DOC.chunks.length ? "Ask anything about the document." : "Load a PDF, then ask it anything."}</div>`;
+    return;
+  }
+  el.innerHTML = chatHist.map(m => m.role === "user"
+    ? `<div class="msg user">${esc(m.content)}</div>`
+    : `<div class="msg bot">${md(m.content)}${m.sources?.length ? `<div class="src"><span class="eyebrow">Sources</span>${m.sources.map(p => `<span class="pg">p. ${p}</span>`).join("")}</div>` : ""}</div>`).join("")
+    + (typing ? `<div class="msg bot"><span class="dots"><i></i><i></i><i></i></span></div>` : "");
+  el.scrollTop = el.scrollHeight;
+}
+
+let asking = false;
+async function ask(q) {
+  q = (q || "").trim();
+  if (!q || asking) return;
+  asking = true; $("#askBtn").disabled = true; $("#askInput").value = "";
+  let reply;
+  try { reply = await answer(q); } catch (e) { reply = {content: `Something went wrong: ${e.message}`, sources: []}; }
+  chatHist.push({role: "user", content: q}, {role: "assistant", ...reply});
+  renderChat(); asking = false; $("#askBtn").disabled = false;
+}
+async function askWithTyping(q) {
+  q = (q || "").trim(); if (!q || asking) return;
+  chatHist.push({role: "user", content: q}); renderChat(true);
+  chatHist.pop();
+  await ask(q);
+}
+
+/* ═══════════════════════════ SUMMARY ═══════════════════════════ */
+function makeBlocks(maxChars = 9000, cap = 10) {
+  const out = []; let cur = "";
+  for (const p of DOC.pages) {
+    let piece = `[Page ${p.n}] ${p.text}\n`;
+    while (piece.length > maxChars) { if (cur) { out.push(cur); cur = ""; } out.push(piece.slice(0, maxChars)); piece = piece.slice(maxChars); }
+    if (cur.length + piece.length > maxChars && cur) { out.push(cur); cur = ""; }
+    cur += piece;
+  }
+  if (cur) out.push(cur);
+  return {blocks: spread(out, cap), trimmed: out.length > cap};
+}
+const SUM_MAP = "Summarise the passage below as 6-10 tight bullet points. Use ONLY what the text says. Keep key facts, figures, names and definitions, and note page numbers like (p. 3).";
+const LENGTHS = {
+  Brief: "overview of 2-3 sentences; 4-5 key_points; at most 3 sections; 5 key_terms",
+  Standard: "overview of 3-4 sentences; 6-8 key_points; 4-6 sections; 6-8 key_terms",
+  Detailed: "overview of 4-5 sentences; 8-12 key_points; 6-9 sections (each 2-4 sentences); 8-12 key_terms"};
+const SUM_FINAL = `You write faithful, well-organised summaries of a PDF from notes about it.
+Use ONLY the notes. Never add outside information. Page numbers must come from the notes.
+Return ONLY JSON in this shape:
+{"title": str, "overview": str,
+ "key_points": [{"text": str, "page": int|null}],
+ "sections": [{"heading": str, "summary": str, "page": int|null}],
+ "key_terms": [{"term": str, "definition": str}]}
+Size: `;
+const asText = (x, ...keys) => { if (x && typeof x === "object") { for (const k of keys) if (x[k]) return String(x[k]).trim(); return ""; } return String(x ?? "").trim(); };
+let lastSummary = null;
+
+function renderSummary(d, length, trimmed) {
+  const kps = (d.key_points || []).map(k => [asText(k, "text", "point"), k?.page]).filter(k => k[0]);
+  const secs = (d.sections || []).filter(s => s && typeof s === "object").map(s => [asText(s, "heading", "title"), asText(s, "summary", "text"), s.page]);
+  const terms = (d.key_terms || []).filter(t => t && typeof t === "object").map(t => [asText(t, "term"), asText(t, "definition")]);
+  const words = DOC.pages.reduce((a, p) => a + p.text.split(/\s+/).length, 0);
+  let h = `<div class="eyebrow">${esc(length)} summary · ${DOC.nPages} pages · ${words.toLocaleString()} words</div>
+    <h2 class="sum-title">${esc(d.title || DOC.name)}</h2><p class="sum-overview">${esc(d.overview || "")}</p>`;
+  if (kps.length) h += `<div class="sec-head"><span>01</span>Key points</div><ol class="kp">${kps.map(([t, p]) => `<li><span>${esc(t)}</span>${pgChip(p)}</li>`).join("")}</ol>`;
+  if (secs.length) h += `<div class="sec-head"><span>02</span>Section by section</div>` + secs.map(([hd, sm, p], i) =>
+    `<details class="sec"${i === 0 ? " open" : ""}><summary><b>${String(i + 1).padStart(2, "0")}</b><span class="t">${esc(hd)}</span>${pgChip(p)}</summary><p>${esc(sm)}</p></details>`).join("");
+  if (terms.length) h += `<div class="sec-head"><span>03</span>Key terms</div><div class="terms">${terms.map(([t, df]) => `<div class="term"><b>${esc(t)}</b><span>${esc(df)}</span></div>`).join("")}</div>`;
+  if (trimmed) h += `<div class="foot">Long document: parts were sampled evenly across the pages.</div>`;
+  h += `<div class="actions"><button class="btn ghost" id="dlSum" type="button">Download as Markdown</button><button class="btn ghost" id="cpSum" type="button">Copy</button></div>`;
+  return h;
+}
+
+function summaryMarkdown(d) {
+  const L = [`# ${d.title || DOC.name}`, "", d.overview || "", "", "## Key points"];
+  (d.key_points || []).forEach(k => { const p = validPage(k?.page); L.push(`- ${asText(k, "text", "point")}${p ? ` (p. ${p})` : ""}`); });
+  L.push("", "## Sections");
+  (d.sections || []).forEach(s => { if (s && typeof s === "object") L.push(`### ${asText(s, "heading", "title")}`, asText(s, "summary", "text"), ""); });
+  L.push("## Key terms");
+  (d.key_terms || []).forEach(t => { if (t && typeof t === "object") L.push(`- **${asText(t, "term")}**: ${asText(t, "definition")}`); });
+  return L.join("\n");
+}
+
+let sumLen = "Standard", summarising = false;
+const loadingBox = (msg, pct) => `<div class="loading"><div class="eyebrow">${esc(msg)}</div><div class="bar"><i style="width:${pct}%"></i></div></div>`;
+
+async function summarize() {
+  if (summarising) return;
+  if (!DOC.chunks.length) { $("#sumOut").innerHTML = note("Upload a PDF first."); return; }
+  summarising = true; $("#sumBtn").disabled = true;
+  try {
+    const {blocks, trimmed} = makeBlocks();
+    let notes;
+    if (blocks.length === 1) notes = blocks[0];
+    else {
+      const parts = [];
+      for (let i = 0; i < blocks.length; i++) {
+        $("#sumOut").innerHTML = loadingBox(`Reading part ${i + 1} of ${blocks.length}`, Math.round(100 * (i + 1) / (blocks.length + 2)));
+        parts.push(await llm([{role: "system", content: SUM_MAP}, {role: "user", content: blocks[i]}], {maxTokens: 600}));
+      }
+      notes = parts.join("\n\n");
+      while (notes.length > 16000) {
+        const groups = []; for (let i = 0; i < notes.length; i += 9000) groups.push(notes.slice(i, i + 9000));
+        const next = []; for (const g of groups) next.push(await llm([{role: "system", content: SUM_MAP}, {role: "user", content: g}], {maxTokens: 600}));
+        notes = next.join("\n\n");
+      }
+    }
+    $("#sumOut").innerHTML = loadingBox("Composing summary", 94);
+    const focus = $("#focus").value.trim();
+    const d = await llmJson([{role: "system", content: SUM_FINAL + LENGTHS[sumLen] + (focus ? `\nGive extra weight to this focus: ${focus}` : "")},
+      {role: "user", content: `NOTES:\n${notes}`}], {maxTokens: 2800});
+    lastSummary = d;
+    $("#sumOut").innerHTML = renderSummary(d, sumLen, trimmed);
+  } catch (e) {
+    $("#sumOut").innerHTML = note("Could not create the summary: " + esc(e.message));
+  }
+  summarising = false; $("#sumBtn").disabled = false;
+}
+
+function download(name, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], {type: "text/markdown"}));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ═══════════════════════════ QUIZ ═══════════════════════════ */
+const QUIZ_SYSTEM = `You write multiple-choice quiz questions from document excerpts.
+Rules:
+- Every question must be answerable from the excerpts alone. No outside knowledge.
+- Exactly 4 options per question: one correct, three plausible but clearly wrong according to the excerpts.
+- Avoid "all/none of the above" and questions about formatting. Each question must test a different fact.
+Return ONLY JSON: {"questions":[{"question":str,"options":[str,str,str,str],"answer_index":0-3,"explanation":"one sentence grounded in the excerpt","page":int}]}`;
+
+function cleanQ(q) {
+  try {
+    const opts = q.options.map(o => String(o).trim());
+    if (opts.length !== 4 || new Set(opts).size !== 4 || opts.some(o => !o)) return null;
+    const correct = opts[parseInt(q.answer_index, 10)];
+    if (!correct) return null;
+    return {q: String(q.question).trim(), options: shuffle(opts), correct, why: String(q.explanation || "").trim(), page: validPage(q.page)};
+  } catch (_) { return null; }
+}
+
+async function genQuestions(n, diff, topic, model) {
+  let pool;
+  if (topic.trim()) { pool = retrieve(topic, 14); if (!pool.length) throw new Error("Nothing in the document matches that topic."); }
+  else pool = DOC.chunks;
+  const nb = Math.ceil(n / 6);
+  const sizes = Array.from({length: nb}, (_, i) => Math.floor(n / nb) + (i < n % nb ? 1 : 0));
+  const out = [], seen = [];
+  for (let b = 0; b < nb; b++) {
+    const sub = pool.length >= nb * 2 ? pool.filter((_, i) => i % nb === b) : pool;
+    const ctx = spread(sub, 7);
+    const avoid = seen.length ? `\nDo NOT repeat these questions:\n- ${seen.join("\n- ")}` : "";
+    const data = await llmJson([{role: "system", content: QUIZ_SYSTEM},
+      {role: "user", content: `Write ${sizes[b]} ${diff.toLowerCase()} questions.${avoid}\n\nEXCERPTS:\n${fmtCtx(ctx)}`}],
+      {model, temperature: 0.4, maxTokens: 2400});
+    for (const q of data.questions || []) { const it = cleanQ(q); if (it && !seen.includes(it.q)) { out.push(it); seen.push(it.q); } }
+  }
+  return out.slice(0, n);
+}
+
+let Q = null, quizDiff = "Medium", generating = false;
+const attemptsKey = () => "folio_attempts:" + (DOC.name || "");
+const loadAttempts = () => { try { return JSON.parse(localStorage.getItem(attemptsKey()) || "[]"); } catch (_) { return []; } };
+const saveAttempt = a => { try { const l = loadAttempts(); l.push(a); localStorage.setItem(attemptsKey(), JSON.stringify(l.slice(-30))); return l; } catch (_) { return [a]; } };
+const verdict = p => p >= 85 ? "Excellent" : p >= 70 ? "Solid" : p >= 50 ? "Fair" : "Needs revision";
+
+function showPhase(p) {
+  $("#q-setup").classList.toggle("hidden", p !== "setup");
+  $("#q-take").classList.toggle("hidden", p !== "take");
+  $("#q-result").classList.toggle("hidden", p !== "result");
+  if (Q) Q.phase = p;
+}
+
+function renderTake() {
+  const n = Q.quiz.length, i = Q.i, q = Q.quiz[i];
+  $("#qprog").innerHTML = `<div class="qmeta"><span>Question ${String(i + 1).padStart(2, "0")} of ${String(n).padStart(2, "0")}</span><span>${Q.answers.filter(a => a != null).length} answered</span></div>
+    <div class="dotsbar">${Q.answers.map((a, j) => `<span class="dot${a != null ? " on" : ""}${j === i ? " cur" : ""}"></span>`).join("")}</div>`;
+  $("#qtext").innerHTML = `<div class="qtext"><span class="qnum">${String(i + 1).padStart(2, "0")}</span>${esc(q.q)}</div>`;
+  $("#opts").innerHTML = q.options.map((o, j) => `<button class="opt${Q.answers[i] === o ? " sel" : ""}" data-j="${j}" type="button"><i>${"ABCD"[j]}</i><span>${esc(o)}</span></button>`).join("");
+  $("#prevBtn").disabled = i === 0;
+  $("#nextBtn").textContent = i === n - 1 ? "Finish  →" : "Next  →";
+}
+
+function renderResult() {
+  const quiz = Q.quiz, ans = Q.answers, total = quiz.length;
+  const right = quiz.filter((q, i) => ans[i] === q.correct).length;
+  const skipped = ans.filter(a => a == null).length, wrong = total - right - skipped;
+  const pct = Math.round(100 * right / total);
+  const hist = saveAttempt({r: right, t: total, p: pct, time: new Date().toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"})});
+  $("#scoreOut").innerHTML = `<div class="result"><div><div class="eyebrow">Your score</div><div class="r-score">${right}<span>/ ${total}</span></div></div>
+    <div class="r-right"><div class="r-pct">${pct}%</div><div class="r-verdict">${verdict(pct)}</div></div></div>
+    <div class="r-bar"><i style="width:${pct}%"></i></div>
+    <div class="r-stats"><div><b>${right}</b><span>Correct</span></div><div><b>${wrong}</b><span>Incorrect</span></div><div><b>${skipped}</b><span>Skipped</span></div></div>`;
+  $("#reviewOut").innerHTML = `<div class="sec-head"><span>—</span>Review</div>` + quiz.map((q, i) => {
+    const a = ans[i], ok = a === q.correct, tag = ok ? "Correct" : a == null ? "Skipped" : "Incorrect";
+    const opts = q.options.map(o => { const cls = o === q.correct ? "right" : o === a ? "mine" : ""; const mark = o === q.correct ? "✓" : o === a ? "✕" : ""; return `<div class="ro ${cls}"><i>${mark}</i>${esc(o)}</div>`; }).join("");
+    return `<details class="rv ${ok ? "ok" : "bad"}"><summary><b>${String(i + 1).padStart(2, "0")}</b><span>${esc(q.q)}</span><em>${tag}</em></summary>${opts}${q.why ? `<div class="why">${esc(q.why)} ${pgChip(q.page)}</div>` : ""}</details>`;
+  }).join("");
+  const best = Math.max(...hist.map(a => a.p));
+  $("#histOut").innerHTML = `<div class="sec-head"><span>—</span>Attempts · best ${best}%</div><table class="hist"><thead><tr><th>#</th><th>When</th><th>Score</th><th></th><th>%</th></tr></thead><tbody>${
+    hist.map((a, k) => `<tr><td>${String(k + 1).padStart(2, "0")}</td><td>${esc(a.time)}</td><td>${a.r} / ${a.t}</td><td><div class="hb"><i style="width:${a.p}%"></i></div></td><td>${a.p}%</td></tr>`).join("")}</tbody></table>`;
+}
+
+async function startQuiz() {
+  if (generating) return;
+  if (!DOC.chunks.length) { $("#genMsg").innerHTML = note("Upload a PDF first."); return; }
+  generating = true; $("#genBtn").disabled = true;
+  $("#genMsg").innerHTML = loadingBox("Writing questions from the document…", 55);
+  try {
+    const quiz = await genQuestions(+$("#nq").value, quizDiff, $("#topic").value, getModel());
+    if (!quiz.length) throw new Error("The model returned no usable questions. Try again, or choose another model.");
+    Q = {quiz, i: 0, answers: Array(quiz.length).fill(null), phase: "take"};
+    $("#genMsg").innerHTML = ""; showPhase("take"); renderTake();
+  } catch (e) { $("#genMsg").innerHTML = note("Could not generate the quiz: " + esc(e.message)); }
+  generating = false; $("#genBtn").disabled = false;
+}
+
+function pick(j) { if (!Q || Q.phase !== "take") return; Q.answers[Q.i] = Q.quiz[Q.i].options[j]; renderTake(); }
+function next() { if (!Q || Q.phase !== "take") return; if (Q.i < Q.quiz.length - 1) { Q.i++; renderTake(); } else { showPhase("result"); renderResult(); } }
+function prev() { if (!Q || Q.phase !== "take" || Q.i === 0) return; Q.i--; renderTake(); }
+
+/* ═══════════════════════════ wiring ═══════════════════════════ */
+function bindSeg(id, set) {
+  $(id).addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    $$(id + " button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    set(b.dataset.v);
+  });
+}
+
+function init() {
+  setModels(FALLBACK_MODELS);
+  if (getKey()) { $("#key").placeholder = "Key saved · ••••••••" + getKey().slice(-4); $("#remember").checked = !!localStorage.getItem("folio_key"); loadModels(); }
+  renderDocCard(); renderChat();
+
+  $("#keyBtn").onclick = saveKey;
+  $("#key").addEventListener("keydown", e => { if (e.key === "Enter") saveKey(); });
+
+  const drop = $("#drop"), fileIn = $("#file");
+  drop.onclick = () => fileIn.click();
+  drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileIn.click(); } });
+  fileIn.onchange = () => loadPdf(fileIn.files[0]);
+  ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f && /pdf/i.test(f.type + f.name)) loadPdf(f); });
+
+  $$(".tab").forEach(t => t.onclick = () => {
+    $$(".tab").forEach(x => x.setAttribute("aria-selected", x === t));
+    ["ask", "summary", "quiz"].forEach(k => $("#panel-" + k).classList.toggle("hidden", k !== t.dataset.tab));
+  });
+
+  $("#askForm").addEventListener("submit", e => { e.preventDefault(); askWithTyping($("#askInput").value); });
+  $$(".chip").forEach(c => c.onclick = () => askWithTyping(c.dataset.q));
+  $("#clearChat").onclick = () => { chatHist.length = 0; renderChat(); };
+
+  bindSeg("#lenSeg", v => sumLen = v);
+  $("#sumBtn").onclick = summarize;
+  $("#sumOut").addEventListener("click", e => {
+    if (e.target.id === "dlSum" && lastSummary) download("Folio_summary.md", summaryMarkdown(lastSummary));
+    if (e.target.id === "cpSum" && lastSummary) { navigator.clipboard?.writeText(summaryMarkdown(lastSummary)); e.target.textContent = "Copied"; setTimeout(() => e.target.textContent = "Copy", 1500); }
+  });
+
+  bindSeg("#diffSeg", v => quizDiff = v);
+  $("#nq").oninput = () => $("#nqv").textContent = $("#nq").value;
+  $("#genBtn").onclick = startQuiz;
+  $("#opts").addEventListener("click", e => { const b = e.target.closest(".opt"); if (b) pick(+b.dataset.j); });
+  $("#prevBtn").onclick = prev; $("#nextBtn").onclick = next;
+  $("#retakeBtn").onclick = () => { Q.quiz.forEach(q => shuffle(q.options)); Q.i = 0; Q.answers = Array(Q.quiz.length).fill(null); showPhase("take"); renderTake(); };
+  $("#newBtn").onclick = () => { Q = null; showPhase("setup"); };
+  document.addEventListener("keydown", e => {
+    if (!Q || Q.phase !== "take" || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    if (/^[1-4]$/.test(e.key)) pick(+e.key - 1);
+    else if (e.key === "ArrowRight" || e.key === "Enter") next();
+    else if (e.key === "ArrowLeft") prev();
+  });
+}
+init();
+</script>
+</body>
+</html>
